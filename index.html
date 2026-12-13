@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Parking lanes</title>
+<meta name="theme-color" content="#13201b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c1411;--bg2:#13201b;--bg3:#1b2c25;--line:#2a3f36;--ink:#f1eee6;--mut:#9fb3aa;--acc:#ff5fa2;--ok:#47d1b8;--low:#ffb347;--full:#ff4d4d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:Archivo,Inter,system-ui,sans-serif;margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--bg3);border-radius:10px;min-height:44px;padding:0 14px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+input{background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;font-size:16px;width:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:center;gap:12px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));min-height:60px;border-bottom:1px solid var(--line);background:var(--bg2)}
+header .brand{flex:1}
+header h1{font-size:clamp(20px,4vw,28px);line-height:1.05;font-weight:800}
+.sub{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mut);margin-right:5px}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--low)}
+.total{text-align:right}
+.total .num{font-size:clamp(30px,7vw,44px);line-height:1;color:var(--ok);font-weight:800}
+.total small{color:var(--mut);font-size:12px;display:block;white-space:nowrap}
+.banner{background:#3a2a10;color:#ffd9a0;padding:10px 16px;font-size:14px}
+</style>
+<div class="screen">
+<header>
+  <div class="brand">
+    <h1>Free spots</h1>
+    <div class="sub"><span class="dot ok" id="dot"></span><span id="sync">Saved on this phone</span></div>
+  </div>
+  <div class="total"><div class="num" id="total">0</div><small>free spots</small></div>
+</header>
+<div class="banner" id="banner" hidden></div>
+
+<style>
+.screen{height:100dvh;display:flex;flex-direction:column}
+main{display:contents}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px;padding:8px;width:100%;max-width:900px;margin:0 auto}
+.mapwrap{display:flex;flex-direction:column;min-height:0;gap:6px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.seg button{min-height:36px;border:0;background:none;border-radius:9px;font-weight:600;color:var(--mut);padding:0}
+.seg button.on{background:var(--bg3);color:var(--ink)}
+.tbl{flex:1;min-height:0;display:grid;grid-auto-rows:minmax(0,1fr);gap:5px}
+.tbl[hidden],.mapwrap.tblmode #map,.mapwrap.tblmode .legend{display:none}
+.tr{display:grid;grid-template-columns:2.2em minmax(0,1fr);align-items:center;gap:8px;border-radius:12px;border:2px solid transparent;background:#22302b;padding:0 10px;min-height:44px;text-align:left}
+.tr b{font:800 22px Archivo,sans-serif}
+.tr span{font:700 20px Archivo,sans-serif;text-align:right}
+.tr.open{background:rgba(71,209,184,.3)}.tr.low{background:rgba(255,179,71,.38)}.tr.full{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath d='M-2 2l4-4M0 14L14 0M12 16l4-4' stroke='%23501010' stroke-width='4'/%3E%3C/svg%3E"),rgba(255,77,77,.5)}
+.tr.full span{color:#ffd0d0}
+.tr.sel{border-color:var(--acc)}
+#map{flex:1;width:100%;min-height:0;touch-action:none;user-select:none}
+.zone{fill:#22302b;stroke:#4a5f57;stroke-width:3;stroke-linejoin:miter;cursor:pointer;transition:fill .25s}
+.zone.open{fill:rgba(71,209,184,.45)}
+.zone.low{fill:rgba(255,179,71,.55)}
+.zone.full{fill:url(#hatch)}
+.zone.sel{stroke:var(--acc);stroke-width:9}
+.zl{fill:var(--ink);font:800 42px Archivo,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke:#0c1411;stroke-width:8px}
+.zc{fill:var(--ink);font:700 36px Inter,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke:#0c1411;stroke-width:7px}
+.road{fill:none;stroke:#2e3a36;stroke-linecap:round}
+.rl{fill:#6f8a80;font:500 26px Inter,sans-serif}
+.handle{fill:var(--acc);stroke:#fff;stroke-width:3;cursor:grab}
+.draft{fill:rgba(255,95,162,.15);stroke:var(--acc);stroke-width:3;stroke-dasharray:10 8}
+.legend{display:flex;gap:4px 10px;flex-wrap:wrap;font-size:12px;color:var(--mut);padding-top:4px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+.editbar{display:flex;gap:6px;flex-wrap:wrap;padding-top:6px}
+.editbar[hidden]{display:none}
+.editbar button{min-height:40px;padding:0 10px;font-size:14px}
+.hint{color:var(--mut);font-size:12px;flex-basis:100%}
+</style>
+<main>
+<div class="app">
+<section class="mapwrap">
+  <div class="seg" role="tablist"><button id="vMap" role="tab">Map</button><button id="vTbl" role="tab">Table</button></div>
+  <div class="tbl" id="tbl" hidden></div>
+  <svg id="map" viewBox="40 290 600 1100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the parking lanes">
+    <defs><pattern id="hatch" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="18" height="18" fill="rgba(255,77,77,.55)"/><rect width="7" height="18" fill="rgba(80,10,10,.7)"/></pattern></defs>
+    <g id="zones"></g>
+    <g id="labels"></g>
+    <g id="edit"></g>
+  </svg>
+  <div class="legend"><span><i style="background:rgba(71,209,184,.7)"></i>Open</span><span><i style="background:rgba(255,179,71,.8)"></i>≤10 free</span><span><i style="background:var(--full)"></i>Full</span><span><i style="background:#24352e"></i>Unchecked</span></div>
+  <div class="editbar" id="editbar" hidden>
+    <span class="hint" id="editHint">Drag the pink dots to reshape the selected lane.</span>
+    <button id="addZone">Draw new lane</button>
+    <button id="finishZone" hidden>Finish shape</button>
+    <button id="delZone">Delete lane</button>
+    <button id="cancelEdit">Cancel</button>
+    <button id="saveEdit" style="background:var(--acc);color:#1a0a12;border-color:var(--acc);font-weight:600">Save layout</button>
+  </div>
+</section>
+
+<style>
+.ctl{display:flex;flex-direction:column;gap:8px;min-height:0;background:var(--bg2);border:1px solid var(--acc);border-radius:16px;padding:10px}
+.ctl.isfull{border-color:var(--full)}
+.ctl .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ctl .top b{font-family:Archivo,sans-serif;font-size:24px;line-height:1.05}
+.ctl .st{color:var(--mut);font-size:12px;line-height:1.3;min-height:2.6em}
+.disp{background:var(--bg);border:1px solid var(--line);border-radius:12px;display:flex;align-items:baseline;justify-content:center;gap:6px;padding:4px;min-height:60px}
+.disp .big{font:800 clamp(30px,9vw,44px) Archivo,sans-serif;line-height:1.1}
+.disp small{color:var(--mut);font-size:13px}
+.disp.typing .big{color:var(--acc)}
+.steps{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(64px,1fr);gap:8px;min-height:0}
+.steps button{font:800 32px Archivo,sans-serif;border-radius:14px;padding:0}
+.steps .up{background:#173a33;border-color:var(--ok);color:var(--ok)}
+.steps .down{background:#3a2a14;border-color:var(--low);color:var(--low)}
+.steps button:active,.fullb:active{transform:scale(.96)}
+.fullb{background:var(--full);border-color:var(--full);color:#2a0505;font:800 22px Archivo,sans-serif;min-height:60px;border-radius:14px}
+.below{max-width:900px;margin:0 auto;padding:4px 10px 40px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:14px}
+.card h2{font-size:17px;font-weight:700;margin-bottom:8px}
+@media(max-width:380px){.disp .big{font-size:36px}.pad button{font-size:19px}.ctl .top b{font-size:20px}}
+.zl-list{display:flex;flex-direction:column;gap:6px}
+.zr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px;border-radius:12px;border:1px solid transparent;background:none;text-align:left;min-height:56px;width:100%}
+.zr.sel{border-color:var(--acc);background:var(--bg3)}
+.zr .badge{width:40px;height:40px;border-radius:10px;background:var(--bg3);display:grid;place-items:center;font:800 18px Archivo,sans-serif}
+.zr .info{font-size:14px;color:var(--mut)}
+.zr .cnt{font:700 22px Archivo,sans-serif;text-align:right}
+.zr.full .badge{background:var(--full);color:#2a0505}.zr.full .cnt{color:var(--full);font-size:16px}
+.zr.low .cnt{color:var(--low)}.zr.open .cnt{color:var(--ok)}
+.zr input{min-height:40px}
+ol.log{list-style:none;margin:0;padding:0;font-size:14px}
+ol.log li{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+ol.log li:last-child{border:0}
+ol.log .t{color:var(--mut);font-variant-numeric:tabular-nums;min-width:3.2em}
+.empty{color:var(--mut);font-size:14px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+label.f{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:4px}
+</style>
+<section class="ctl" id="act">
+  <div class="top"><b id="selName">Lane 1</b></div>
+  <div class="st" id="selSt">Not checked yet</div>
+  <div class="disp" id="disp"><span class="big" id="selBig">–</span><small id="dispLab">free</small></div>
+  <div class="steps" id="steps">
+    <button data-q="1" class="up">+1</button><button data-q="5" class="up">+5</button>
+    <button data-q="-1" class="down">−1</button><button data-q="-5" class="down">−5</button>
+  </div>
+  <button class="fullb" id="fullBtn">Full</button>
+</section>
+</div>
+</div>
+<div class="below">
+  <div class="card">
+    <h2>Lanes</h2>
+    <div class="zl-list" id="zoneList"></div>
+  </div>
+
+  <div class="card">
+    <h2>Recent updates</h2>
+    <ol class="log" id="log"></ol>
+  </div>
+
+  <div class="card">
+    <h2>Settings</h2>
+    
+    <div class="btns">
+      <button id="resetBtn" style="background:var(--ok);color:#06251f;border-color:var(--ok);font-weight:700">Start new day</button>
+      <button id="editBtn">Edit lanes</button>
+      <button id="copyBtn">Copy status</button>
+      <button id="installBtn" hidden style="background:var(--acc);color:#1a0a12;border-color:var(--acc);font-weight:700">Install as app</button>
+    </div>
+  </div>
+</div>
+</main>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px;z-index:10}
+.modal[hidden]{display:none}
+.modal .card{max-width:420px;width:100%}
+.modal p{color:var(--mut);font-size:14px;margin:0 0 12px}
+.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:var(--bg3);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+<div class="modal" id="modal" hidden>
+  <div class="card">
+    <h2>Start a new day?</h2>
+    <p id="mText">Every lane opens and all blocks are lifted. Mark a lane Full when it fills up.</p>
+    <div class="btns"><button id="mCancel">Cancel</button><button id="mOk" style="background:var(--ok);color:#06251f;border-color:var(--ok);font-weight:700">Start new day</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS="http://www.w3.org/2000/svg";
+const LOW=10;
+const DEFAULT_ZONES=[{"id":"z1","name":"1","points":[[155,314],[578,352],[573,427],[134,388]]},{"id":"z2","name":"2","points":[[134,388],[573,427],[567,502],[114,462]]},{"id":"z3","name":"3","points":[[104,500],[565,541],[559,616],[84,574]]},{"id":"z4","name":"4","points":[[84,574],[559,616],[554,691],[64,647]]},{"id":"z5","name":"5","points":[[64,647],[554,691],[548,766],[271,741],[262,712],[215,709],[45,700]]},{"id":"z6","name":"6","points":[[271,741],[548,766],[543,841],[294,819]]},{"id":"z7","name":"7","points":[[294,819],[543,841],[538,916],[468,910],[446,1205]],"label":[450,872]},{"id":"z8","name":"8","points":[[468,910],[538,916],[505,1375],[462,1375],[446,1205]]},{"id":"z9","name":"9","points":[[215,709],[262,712],[271,741],[294,819],[446,1205],[462,1375],[440,1375]]}];
+const clone=o=>JSON.parse(JSON.stringify(o));
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+let zones=clone(DEFAULT_ZONES), lanes={}, db=null, ready=false, readOnly=false;
+let myName="";
+let view=ls.get("pc_view")||"map";
+let sel="z1", editing=false, draft=null, editZones=null, drag=null;
+const pending={};
+
+const list=()=>editing?editZones:zones;
+const zoneById=id=>list().find(z=>z.id===id);
+const zname=id=>{const z=zones.find(z=>z.id===id);return z?z.name:"?"};
+const label=n=>/^\d+$/.test(n)?"Lane "+n:n;
+const fmtT=t=>new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+function stateOf(id){
+  const l=lanes[id];
+  if(!l||(l.free==null&&!l.full&&!l.open))return"none";
+  if(l.full)return"full";
+  if(l.free==null)return"open";
+  return l.free<=LOW?"low":"open";
+}
+
+function el(tag,attrs){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e}
+function centroid(p){let a=0,x=0,y=0;for(let i=0;i<p.length;i++){const[x0,y0]=p[i],[x1,y1]=p[(i+1)%p.length];const c=x0*y1-x1*y0;a+=c;x+=(x0+x1)*c;y+=(y0+y1)*c}if(Math.abs(a)<1e-6){p.forEach(q=>{x+=q[0];y+=q[1]});return[x/p.length,y/p.length]}return[x/(3*a),y/(3*a)]}
+function bbox(p){const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);return{w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)}}
+function shortVal(id){const s=stateOf(id),l=lanes[id];return s==="none"?"–":s==="full"?"FULL":l.free==null?"OPEN":String(l.free)}
+
+function renderMap(){
+  const g=$("zones");g.textContent="";
+  list().slice().sort((a,b)=>(a.id===sel)-(b.id===sel)).forEach(z=>{
+    const poly=el("polygon",{points:z.points.map(p=>p.join(",")).join(" "),class:"zone "+stateOf(z.id)+(z.id===sel?" sel":"")});
+    poly.dataset.id=z.id;g.appendChild(poly);
+  });
+  const lg=$("labels");lg.textContent="";
+  list().forEach(z=>{
+    let[cx,cy]=z.label||centroid(z.points);const b=bbox(z.points);const tall=!z.label&&b.h>b.w*1.6;
+    const scan=y=>{const xs=[];const p=z.points;for(let i=0;i<p.length;i++){const[x0,y0]=p[i],[x1,y1]=p[(i+1)%p.length];if((y0<=y&&y1>y)||(y1<=y&&y0>y))xs.push(x0+(y-y0)*(x1-x0)/(y1-y0))}return xs.length>=2?(Math.min(...xs)+Math.max(...xs))/2:cx};
+    if(!z.label)cx=scan(cy);
+    const y1=tall?cy-32:cy,y2=tall?cy+32:cy;
+    const t=el("text",{x:tall?scan(y1):cx,y:y1,class:"zl"});t.textContent=z.name.slice(0,10);
+    const t2=el("text",{x:tall?scan(y2):cx,y:y2,class:"zc"});{const sv=shortVal(z.id);t2.textContent=(tall&&sv==="FULL")||sv==="OPEN"?"":sv}
+    if(!tall){const w=Math.min(10,z.name.length)*28;t.setAttribute("x",cx-w/2-40);t2.setAttribute("x",cx+w/2+44)}
+    lg.appendChild(t);lg.appendChild(t2);
+  });
+  const e=$("edit");e.textContent="";
+  if(editing){
+    const z=zoneById(sel);
+    if(z&&!draft)z.points.forEach((p,i)=>{const h=el("circle",{cx:p[0],cy:p[1],r:14,class:"handle"});h.dataset.i=i;e.appendChild(h)});
+    if(draft&&draft.length){e.appendChild(el("polyline",{points:draft.map(p=>p.join(",")).join(" "),class:"draft"}));draft.forEach(p=>e.appendChild(el("circle",{cx:p[0],cy:p[1],r:10,class:"handle"})))}
+  }
+}
+
+function statusText(id){
+  const l=lanes[id],s=stateOf(id);
+  if(s==="none")return"Not checked yet";
+  const who=l.by?" by "+l.by:"";
+  if(s==="full")return"Blocked since "+fmtT(l.at)+who;
+  return"Updated "+fmtT(l.at)+who;
+}
+
+function renderPanel(){
+  let total=0,open=0;
+  zones.forEach(z=>{const s=stateOf(z.id);if(s!=="full")open++;if(s==="open"||s==="low")total+=lanes[z.id].free||0});
+  const counted=zones.some(z=>{const s=stateOf(z.id);return(s==="open"||s==="low")&&lanes[z.id].free!=null})
+    &&zones.every(z=>{const s=stateOf(z.id);return s==="full"||((s==="open"||s==="low")&&lanes[z.id].free!=null)});
+  $("total").textContent=total;document.querySelector(".total").hidden=!counted;
+  let z=zoneById(sel);if(!z){z=list()[0];sel=z&&z.id}
+  if(z){
+    const s=stateOf(z.id);
+    $("selName").textContent=label(z.name);
+    $("selSt").textContent=statusText(z.id);
+    $("selBig").textContent=shortVal(z.id);
+    const nofree=s==="full"||s==="none"||lanes[z.id].free==null;
+    $("dispLab").textContent=nofree?"":"free";
+    $("selBig").style.color=s==="full"?"var(--full)":s==="low"?"var(--low)":s==="open"?"var(--ok)":"var(--mut)";
+    $("act").classList.toggle("isfull",s==="full");
+    $("fullBtn").disabled=!canEdit()||s==="full";
+    $("steps").querySelectorAll(".up").forEach(b=>b.disabled=!canEdit());
+    $("steps").querySelectorAll(".down").forEach(b=>b.disabled=!canEdit()||!(s==="open"||s==="low")||lanes[z.id].free==null);
+  }
+
+  const zl=$("zoneList");
+  if(editing){
+    zl.innerHTML=list().map(q=>`<div class="zr${q.id===sel?" sel":""}" data-id="${q.id}"><span class="badge"></span><input data-name="${q.id}" maxlength="20" aria-label="Lane name"><span></span></div>`).join("");
+    list().forEach(q=>{const r=zl.querySelector(`[data-id="${q.id}"]`);r.querySelector(".badge").textContent=q.name.slice(0,2);r.querySelector("input").value=q.name});
+  }else{
+    zl.innerHTML=list().map(q=>`<button class="zr ${stateOf(q.id)}${q.id===sel?" sel":""}" data-sel="${q.id}"><span class="badge"></span><span class="info"></span><span class="cnt"></span></button>`).join("");
+    list().forEach(q=>{const r=zl.querySelector(`[data-sel="${q.id}"]`);r.querySelector(".badge").textContent=q.name.slice(0,2);
+      r.querySelector(".info").textContent=label(q.name)+" · "+statusText(q.id);
+      const s=stateOf(q.id);r.querySelector(".cnt").textContent=s==="full"?"Full":s==="none"?"–":lanes[q.id].free==null?"Open":lanes[q.id].free+" free"});
+  }
+  const ev=[];for(const id in lanes){const l=lanes[id];if(l&&Array.isArray(l.log))l.log.forEach(e=>ev.push({...e,z:id}))}
+  ev.sort((a,b)=>b.t-a.t);
+  const ol=$("log");ol.textContent="";
+  if(!ev.length){const li=document.createElement("li");li.className="empty";li.textContent="No updates yet.";ol.appendChild(li)}
+  ev.slice(0,25).forEach(e=>{const li=document.createElement("li");
+    const t=document.createElement("span");t.className="t";t.textContent=fmtT(e.t);
+    const w=document.createElement("span");
+    w.textContent=label(zname(e.z))+": "+(e.reset?"reset":e.full?"full, blocked":e.day?"new day, open":e.free+" free")+(e.by?" · "+e.by:"");
+    li.append(t,w);ol.appendChild(li)});
+}
+function renderTable(){
+  const t=$("tbl");if(t.hidden)return;
+  t.innerHTML=list().map(z=>`<button class="tr ${stateOf(z.id)}${z.id===sel?" sel":""}" data-tsel="${z.id}"><b></b><span></span></button>`).join("");
+  list().forEach(z=>{const r=t.querySelector(`[data-tsel="${z.id}"]`);r.querySelector("b").textContent=z.name.slice(0,3);const s=stateOf(z.id);
+    r.querySelector("span").textContent=s==="full"?"Full":s==="none"?"–":lanes[z.id].free==null?"Open":lanes[z.id].free+" free"});
+}
+function setView(v){view=v;ls.set("pc_view",v);const tb=v==="table";$("tbl").hidden=!tb;document.querySelector(".mapwrap").classList.toggle("tblmode",tb);$("vMap").classList.toggle("on",!tb);$("vTbl").classList.toggle("on",tb);if(tb&&editing)endEdit();render()}
+function render(){renderMap();renderTable();renderPanel()}
+function canEdit(){return ready&&!readOnly&&!editing}
+
+let toastT;function toast(m){const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),1800)}
+function banner(m){$("banner").hidden=!m;$("banner").textContent=m||""}
+function setSync(s,t){$("dot").className="dot "+(s||"");$("sync").textContent=t}
+
+async function writeLane(id,change){
+  const prev=lanes[id]||{};
+  const now=Date.now();
+  const entry={t:now,by:myName};
+  if(change.reset){entry.reset=true}else if(change.day){entry.day=true}else if(change.full){entry.full=true}else{entry.free=change.free}
+  let log=Array.isArray(prev.log)?prev.log.slice():[];
+  const last=log[log.length-1];
+  if(entry.free!=null&&last&&last.free!=null&&last.by===myName&&now-last.t<90000)log[log.length-1]=entry;else log.push(entry);
+  const next={free:change.reset||change.day?null:change.full?0:change.free,full:!!change.full,open:!!change.day||(!change.reset&&!change.full),at:now,by:myName,log:log.slice(-12)};
+  lanes[id]=next;render();
+  if(!db){ls.set("pc_lanes",JSON.stringify(lanes));render();return}
+  while(pending[id])await pending[id];
+  setSync("","Saving…");
+  const p=db.doc("lanes/"+id).set(next);pending[id]=p.catch(()=>{});
+  try{await p;setSync("ok","Live")}
+  catch(e){
+    const c=e&&e.code;
+    if(c==="invalid_argument"||c==="not_granted"){readOnly=true;banner("You can see the lanes but not change them. Ask the owner for Contributor access.");setSync("bad","View only")}
+    else{try{await new Promise(r=>setTimeout(r,1200+Math.random()*1000));await db.doc("lanes/"+id).set(next);setSync("ok","Live")}catch(e2){setSync("bad","Not saved");toast("Couldn't save, check your connection and try again")}}
+  }finally{pending[id]=null;render()}
+}
+
+function setFree(v){
+  if(!canEdit())return;
+  if(!Number.isFinite(v)||v<0){toast("Enter a number of free spots");return}
+  v=Math.min(999,Math.floor(v));
+  if(v===0){writeLane(sel,{full:true});toast(label(zname(sel))+" is full and blocked")}
+  else{const was=stateOf(sel)==="full";writeLane(sel,{free:v});if(was)toast(label(zname(sel))+" reopened")}
+}
+
+$("steps").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(!b||!canEdit())return;const q=Number(b.dataset.q);const s=stateOf(sel);
+  const base=(s==="open"||s==="low")?lanes[sel].free:null;
+  if(q<0&&base==null)return;
+  try{navigator.vibrate&&navigator.vibrate(20)}catch(_){}
+  setFree(Math.max(0,(base||0)+q))});
+$("fullBtn").onclick=()=>{if(!canEdit())return;writeLane(sel,{full:true});toast(label(zname(sel))+" is full and blocked")};
+function select(id){sel=id;render()}
+$("zoneList").addEventListener("click",e=>{const b=e.target.closest("[data-sel]");if(b){select(b.dataset.sel);window.scrollTo({top:0,behavior:"smooth"})}});
+$("zoneList").addEventListener("input",e=>{const t=e.target;if(!editing||!t.dataset.name)return;const z=zoneById(t.dataset.name);z.name=t.value.trim()||z.name;sel=z.id;renderMap();t.parentElement.querySelector(".badge").textContent=z.name.slice(0,2)});
+
+
+const svg=$("map");
+function svgPt(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return[Math.round(q.x),Math.round(q.y)]}
+svg.addEventListener("pointerdown",e=>{
+  if(editing&&draft){draft.push(svgPt(e));$("finishZone").hidden=draft.length<3;renderMap();return}
+  if(editing&&e.target.classList.contains("handle")){drag={i:+e.target.dataset.i};svg.setPointerCapture(e.pointerId);e.preventDefault();return}
+  const z=e.target.dataset&&e.target.dataset.id;if(z)select(z);
+});
+svg.addEventListener("pointermove",e=>{if(!drag)return;const z=zoneById(sel);if(!z)return;z.points[drag.i]=svgPt(e);renderMap()});
+svg.addEventListener("pointerup",()=>{drag=null});
+svg.addEventListener("pointercancel",()=>{drag=null});
+
+$("editBtn").onclick=()=>{if(readOnly){toast("View only");return}if(view==="table")setView("map");editing=true;editZones=clone(zones);draft=null;$("editbar").hidden=false;$("editHint").textContent="Drag the pink dots to reshape the selected lane. Rename lanes in the list.";render()};
+function endEdit(){editing=false;editZones=null;draft=null;$("editbar").hidden=true;$("finishZone").hidden=true;render()}
+$("cancelEdit").onclick=endEdit;
+$("addZone").onclick=()=>{draft=[];$("editHint").textContent="Tap the map to place the corners of the new lane, then press Finish shape.";$("finishZone").hidden=true;renderMap()};
+$("finishZone").onclick=()=>{if(!draft||draft.length<3)return;let n=1;while(editZones.some(z=>z.name===String(n)))n++;const z={id:"z"+Math.random().toString(36).slice(2,8),name:String(n),points:draft};editZones.push(z);sel=z.id;draft=null;$("finishZone").hidden=true;$("editHint").textContent="Lane added. Drag its dots to adjust.";render()};
+$("delZone").onclick=()=>{if(!editZones||editZones.length<=1)return;editZones=editZones.filter(z=>z.id!==sel);sel=editZones[0].id;render()};
+$("saveEdit").onclick=()=>{const nz=clone(editZones);ls.set("pc_layout",JSON.stringify(nz));zones=nz;endEdit();toast("Layout saved")};
+
+$("resetBtn").onclick=()=>{if(!canEdit()){toast("Not available right now");return}$("modal").hidden=false};
+$("mCancel").onclick=()=>{$("modal").hidden=true};
+$("mOk").onclick=async()=>{$("modal").hidden=true;for(const z of zones)await writeLane(z.id,{day:true});toast("New day started, all lanes open")};
+
+$("copyBtn").onclick=async()=>{
+  let total=0;const lines=zones.map(z=>{const s=stateOf(z.id);if(s==="open"||s==="low")total+=lanes[z.id].free||0;return label(z.name)+": "+(s==="full"?"FULL":s==="none"?"not checked":lanes[z.id].free==null?"open":lanes[z.id].free+" free")});
+  try{await navigator.clipboard.writeText(lines.join("\n")+"\nTotal free: "+total);toast("Status copied")}catch(e){toast("Copy not allowed here")}
+};
+
+$("vMap").onclick=()=>setView("map");$("vTbl").onclick=()=>setView("table");
+$("tbl").addEventListener("click",e=>{const b=e.target.closest("[data-tsel]");if(b)select(b.dataset.tsel)});
+setView(view);
+try{lanes=JSON.parse(ls.get("pc_lanes")||"{}")||{}}catch(e){lanes={}}
+try{const lz=JSON.parse(ls.get("pc_layout")||"null");if(Array.isArray(lz)&&lz.length)zones=lz}catch(e){}
+ready=true;render();
+let deferred=null;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;$("installBtn").hidden=false});
+$("installBtn").onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$("installBtn").hidden=true};
+addEventListener("appinstalled",()=>{$("installBtn").hidden=true});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
