@@ -11,9 +11,12 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:Archivo;font-weight:500 700;font-display:swap;src:url(/fonts/archivo-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Archivo;font-weight:800 900;font-display:swap;src:url(/fonts/archivo-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:100 499;font-display:swap;src:url(/fonts/inter-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:500 600;font-display:swap;src:url(/fonts/inter-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:700 900;font-display:swap;src:url(/fonts/inter-latin-700-normal.woff2) format("woff2")}
 :root{color-scheme:dark;--bg:#0c1411;--bg2:#13201b;--bg3:#1b2c25;--line:#2a3f36;--ink:#f1eee6;--mut:#9fb3aa;--acc:#ff5fa2;--ok:#47d1b8;--low:#ffb347;--full:#ff4d4d}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
@@ -71,8 +74,9 @@ main{display:contents}
 .zone.low{fill:rgba(255,179,71,.55)}
 .zone.full{fill:url(#hatch)}
 .zone.sel{stroke:var(--acc);stroke-width:9}
-.zl{fill:var(--ink);font:800 42px Archivo,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke:#0c1411;stroke-width:8px}
-.zc{fill:var(--ink);font:700 36px Inter,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke:#0c1411;stroke-width:7px}
+.zl,.zc{fill:var(--ink);font-family:Archivo,Inter,system-ui,sans-serif;font-weight:800;dominant-baseline:central;pointer-events:none;font-variant-numeric:tabular-nums;paint-order:stroke;stroke:rgba(12,20,17,.85);stroke-linejoin:round}
+.zc{font-family:Inter,system-ui,sans-serif;font-weight:700}
+.zbadge{fill:rgba(12,20,17,.72);pointer-events:none}
 .road{fill:none;stroke:#2e3a36;stroke-linecap:round}
 .rl{fill:#6f8a80;font:500 26px Inter,sans-serif}
 .handle{fill:var(--acc);stroke:#fff;stroke-width:3;cursor:grab}
@@ -89,7 +93,7 @@ main{display:contents}
 <section class="mapwrap">
   <div class="seg" role="tablist"><button id="vMap" role="tab">Map</button><button id="vTbl" role="tab">Table</button></div>
   <div class="tbl" id="tbl" hidden></div>
-  <svg id="map" viewBox="40 290 600 1100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the parking lanes">
+  <svg id="map" viewBox="38 298 550 1082" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the parking lanes">
     <defs><pattern id="hatch" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="18" height="18" fill="rgba(255,77,77,.55)"/><rect width="7" height="18" fill="rgba(80,10,10,.7)"/></pattern></defs>
     <g id="zones"></g>
     <g id="labels"></g>
@@ -272,7 +276,7 @@ function stateOf(id){
 
 function el(tag,attrs){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e}
 function centroid(p){let a=0,x=0,y=0;for(let i=0;i<p.length;i++){const[x0,y0]=p[i],[x1,y1]=p[(i+1)%p.length];const c=x0*y1-x1*y0;a+=c;x+=(x0+x1)*c;y+=(y0+y1)*c}if(Math.abs(a)<1e-6){p.forEach(q=>{x+=q[0];y+=q[1]});return[x/p.length,y/p.length]}return[x/(3*a),y/(3*a)]}
-function bbox(p){const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);return{w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)}}
+function bbox(p){const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);const x0=Math.min(...xs),y0=Math.min(...ys);return{x0,y0,w:Math.max(...xs)-x0,h:Math.max(...ys)-y0}}
 function shortVal(id){const s=stateOf(id),l=lanes[id];return s==="none"?"–":s==="full"?"FULL":l.free==null?"OPEN":String(l.free)}
 
 function renderMap(){
@@ -282,15 +286,37 @@ function renderMap(){
     poly.dataset.id=z.id;g.appendChild(poly);
   });
   const lg=$("labels");lg.textContent="";
+  const geo=z=>{const p=z.points;return{
+    b:bbox(p),
+    hs:y=>{const xs=[];for(let i=0;i<p.length;i++){const[x0,y0]=p[i],[x1,y1]=p[(i+1)%p.length];if((y0<=y&&y1>y)||(y1<=y&&y0>y))xs.push(x0+(y-y0)*(x1-x0)/(y1-y0))}return xs.length>=2?[Math.min(...xs),Math.max(...xs)]:null},
+    vs:x=>{const ys=[];for(let i=0;i<p.length;i++){const[x0,y0]=p[i],[x1,y1]=p[(i+1)%p.length];if((x0<=x&&x1>x)||(x1<=x&&x0>x))ys.push(y0+(x-x0)*(y1-y0)/(x1-x0))}return ys.length>=2?[Math.min(...ys),Math.max(...ys)]:null}}};
+  const isTall=(z,g)=>g.b.h>g.b.w*1.6&&!z.label;
+  const midY=(z,g)=>{if(z.label)return z.label[1];const v=g.vs(g.b.x0+g.b.w*.62);return v?(v[0]+v[1])/2:g.b.y0+g.b.h/2};
+  const thickAt=(g,x,y)=>{const v=g.vs(x);return v&&v[0]<=y&&v[1]>=y?Math.min(y-v[0],v[1]-y)*2:0};
+  /* one font size for every wide lane: what the thinnest lane can hold */
+  let fs=46;
+  list().forEach(z=>{const g=geo(z);if(isTall(z,g))return;const y=midY(z,g),s=g.hs(y);if(!s)return;fs=Math.min(fs,thickAt(g,(s[0]+s[1])/2,y)*.6)});
+  fs=Math.max(18,fs);
+  const add=(cls,txt,x,y,size,anchor)=>{const t=el("text",{x:x.toFixed(1),y:y.toFixed(1),class:cls,"text-anchor":anchor,"font-size":size.toFixed(1),"stroke-width":(size*.16).toFixed(1)});t.textContent=txt;lg.appendChild(t)};
   list().forEach(z=>{
-    let[cx,cy]=z.label||centroid(z.points);const b=bbox(z.points);const tall=!z.label&&b.h>b.w*1.6;
-    const scan=y=>{const xs=[];const p=z.points;for(let i=0;i<p.length;i++){const[x0,y0]=p[i],[x1,y1]=p[(i+1)%p.length];if((y0<=y&&y1>y)||(y1<=y&&y0>y))xs.push(x0+(y-y0)*(x1-x0)/(y1-y0))}return xs.length>=2?(Math.min(...xs)+Math.max(...xs))/2:cx};
-    if(!z.label)cx=scan(cy);
-    const y1=tall?cy-32:cy,y2=tall?cy+32:cy;
-    const t=el("text",{x:tall?scan(y1):cx,y:y1,class:"zl"});t.textContent=z.name.slice(0,10);
-    const t2=el("text",{x:tall?scan(y2):cx,y:y2,class:"zc"});{const sv=shortVal(z.id);t2.textContent=(tall&&sv==="FULL")||sv==="OPEN"?"":sv}
-    if(!tall){const w=Math.min(10,z.name.length)*28;t.setAttribute("x",cx-w/2-40);t2.setAttribute("x",cx+w/2+44)}
-    lg.appendChild(t);lg.appendChild(t2);
+    const g=geo(z),b=g.b;
+    const val=shortVal(z.id),show=val!=="OPEN"&&val!=="–";
+    const name=z.name.slice(0,6);
+    if(isTall(z,g)){
+      /* tall, narrow lane: number on top, count under it, centred and sized to the lane's width */
+      const cy=b.y0+b.h*.42;
+      const rowAt=y=>{const s=g.hs(y);return s?{x:(s[0]+s[1])/2,w:s[1]-s[0]}:{x:b.x0+b.w/2,w:b.w}};
+      const fit=(txt,w)=>Math.max(14,Math.min(fs,w*.86/(Math.max(1,txt.length)*.62)));
+      const r1=rowAt(cy-fs*.75);add("zl",name,r1.x,cy-fs*.75,fit(name,r1.w),"middle");
+      if(show){const t=val==="FULL"?"✕":val;const r2=rowAt(cy+fs*.6);add("zc",t,r2.x,cy+fs*.6,fit(t,r2.w),"middle")}
+      return;
+    }
+    /* wide lane: number at the left end of its middle line, count at the right end */
+    const y=midY(z,g),s=g.hs(y)||[b.x0,b.x0+b.w];
+    const need=fs*1.15,pad=fs*.4;
+    let xl=s[0]+pad;for(let k=0;k<30&&thickAt(g,xl+fs*.3,y)<need;k++)xl+=8;
+    add("zl",name,xl,y,fs,"start");
+    if(show){let xr=s[1]-pad;for(let k=0;k<30&&thickAt(g,xr-fs*.5,y)<need;k++)xr-=8;add("zc",val,xr,y,fs*.88,"end")}
   });
   const e=$("edit");e.textContent="";
   if(editing){

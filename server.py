@@ -29,6 +29,7 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+mimetypes.add_type("font/woff2", ".woff2")
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
 DB_PATH = os.environ.get("PARKING_DB", os.path.join(HERE, "parking.db"))
