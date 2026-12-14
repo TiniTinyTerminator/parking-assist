@@ -287,17 +287,26 @@ function renderMap(){
   });
   const lg=$("labels");lg.textContent="";
   const geo=z=>{const p=z.points;return{
-    b:bbox(p),
+    p,b:bbox(p),
     hs:y=>{const xs=[];for(let i=0;i<p.length;i++){const[x0,y0]=p[i],[x1,y1]=p[(i+1)%p.length];if((y0<=y&&y1>y)||(y1<=y&&y0>y))xs.push(x0+(y-y0)*(x1-x0)/(y1-y0))}return xs.length>=2?[Math.min(...xs),Math.max(...xs)]:null},
     vs:x=>{const ys=[];for(let i=0;i<p.length;i++){const[x0,y0]=p[i],[x1,y1]=p[(i+1)%p.length];if((x0<=x&&x1>x)||(x1<=x&&x0>x))ys.push(y0+(x-x0)*(y1-y0)/(x1-x0))}return ys.length>=2?[Math.min(...ys),Math.max(...ys)]:null}}};
   const isTall=(z,g)=>g.b.h>g.b.w*1.6&&!z.label;
-  const midY=(z,g)=>{if(z.label)return z.label[1];const v=g.vs(g.b.x0+g.b.w*.62);return v?(v[0]+v[1])/2:g.b.y0+g.b.h/2};
+  /* a wide lane's centre line: parallel to its top edge, halfway down the lane at its right end */
+  const centre=(z,g)=>{
+    const p=g.p;let i=0;for(let k=1;k<p.length;k++)if(p[k][1]+p[(k+1)%p.length][1]<p[i][1]+p[(i+1)%p.length][1]&&Math.abs(p[(k+1)%p.length][0]-p[k][0])>g.b.w*.4)i=k;
+    let a=p[i],c=p[(i+1)%p.length];if(c[0]<a[0])[a,c]=[c,a];
+    const dx=c[0]-a[0],slope=Math.abs(dx)<1?0:(c[1]-a[1])/dx;
+    const top=x=>a[1]+slope*(x-a[0]);
+    const xr=g.b.x0+g.b.w*.9,v=g.vs(xr),band=v?v[1]-v[0]:g.b.h;
+    return{slope,ang:Math.atan(slope)*180/Math.PI,band,y:x=>top(x)+band/2};
+  };
   const thickAt=(g,x,y)=>{const v=g.vs(x);return v&&v[0]<=y&&v[1]>=y?Math.min(y-v[0],v[1]-y)*2:0};
   /* one font size for every wide lane: what the thinnest lane can hold */
   let fs=46;
-  list().forEach(z=>{const g=geo(z);if(isTall(z,g))return;const y=midY(z,g),s=g.hs(y);if(!s)return;fs=Math.min(fs,thickAt(g,(s[0]+s[1])/2,y)*.6)});
+  list().forEach(z=>{const g=geo(z);if(isTall(z,g))return;fs=Math.min(fs,centre(z,g).band*.6)});
   fs=Math.max(18,fs);
-  const add=(cls,txt,x,y,size,anchor)=>{const t=el("text",{x:x.toFixed(1),y:y.toFixed(1),class:cls,"text-anchor":anchor,"font-size":size.toFixed(1),"stroke-width":(size*.16).toFixed(1)});t.textContent=txt;lg.appendChild(t)};
+  const add=(cls,txt,x,y,size,anchor,ang)=>{const t=el("text",{x:x.toFixed(1),y:y.toFixed(1),class:cls,"text-anchor":anchor,"font-size":size.toFixed(1),"stroke-width":(size*.16).toFixed(1)});
+    if(ang)t.setAttribute("transform",`rotate(${ang.toFixed(2)} ${x.toFixed(1)} ${y.toFixed(1)})`);t.textContent=txt;lg.appendChild(t)};
   list().forEach(z=>{
     const g=geo(z),b=g.b;
     const val=shortVal(z.id),show=val!=="OPEN"&&val!=="–";
@@ -308,15 +317,16 @@ function renderMap(){
       const rowAt=y=>{const s=g.hs(y);return s?{x:(s[0]+s[1])/2,w:s[1]-s[0]}:{x:b.x0+b.w/2,w:b.w}};
       const fit=(txt,w)=>Math.max(14,Math.min(fs,w*.86/(Math.max(1,txt.length)*.62)));
       const r1=rowAt(cy-fs*.75);add("zl",name,r1.x,cy-fs*.75,fit(name,r1.w),"middle");
-      if(show){const t=val==="FULL"?"✕":val;const r2=rowAt(cy+fs*.6);add("zc",t,r2.x,cy+fs*.6,fit(t,r2.w),"middle")}
+      if(show){const t=val==="FULL"?"✕":val;const r2=rowAt(cy+fs*.6);add("zc",t,r2.x,cy+fs*.6,fit(t,r2.w)*(t==="✕"?.75:1),"middle")}
       return;
     }
-    /* wide lane: number at the left end of its middle line, count at the right end */
-    const y=midY(z,g),s=g.hs(y)||[b.x0,b.x0+b.w];
-    const need=fs*1.15,pad=fs*.4;
-    let xl=s[0]+pad;for(let k=0;k<30&&thickAt(g,xl+fs*.3,y)<need;k++)xl+=8;
-    add("zl",name,xl,y,fs,"start");
-    if(show){let xr=s[1]-pad;for(let k=0;k<30&&thickAt(g,xr-fs*.5,y)<need;k++)xr-=8;add("zc",val,xr,y,fs*.88,"end")}
+    /* wide lane: number at the left end and count at the right end of its centre line, tilted with the lane */
+    const c=centre(z,g);
+    const s=g.hs(c.y(b.x0+b.w*.9))||[b.x0,b.x0+b.w];
+    const need=fs*1.1,pad=fs*.4;
+    let xl=s[0]+pad;for(let k=0;k<40&&thickAt(g,xl+fs*.3,c.y(xl+fs*.3))<need;k++)xl+=8;
+    add("zl",name,xl,c.y(xl),fs,"start",c.ang);
+    if(show){const s2=g.hs(c.y(s[1]))||s;let xr=Math.min(s[1],s2[1])-pad;for(let k=0;k<40&&thickAt(g,xr-fs*.5,c.y(xr-fs*.5))<need;k++)xr-=8;add("zc",val,xr,c.y(xr),fs*.88,"end",c.ang)}
   });
   const e=$("edit");e.textContent="";
   if(editing){
