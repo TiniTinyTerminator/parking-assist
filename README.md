@@ -1,0 +1,42 @@
+# Parking lanes
+
+A small website to track open, full and free spots per parking lane.
+Several people can use it at the same time; every change is stored in a log with who did it.
+
+## Run it
+
+Needs Python 3.8 or newer. Nothing else to install.
+
+```
+python3 server.py
+```
+
+It prints the address to open, for example:
+
+```
+On this computer:  http://localhost:8080
+On your phones:    http://192.168.1.23:8080   (same Wi-Fi)
+```
+
+The first time you open it, create the first account. That one is the admin.
+Add your colleagues under **Users** at the bottom of the page.
+
+Other options:
+
+```
+python3 server.py --port 9000          # another port
+python3 server.py adduser sam --name "Sam"            # add a user from the terminal
+python3 server.py adduser max --name "Max" --admin
+```
+
+## Files
+
+- `server.py`: the server (Python standard library only)
+- `static/`: the web page and icons
+- `parking.db`: the database (created on first run). Back it up to keep your log and users.
+
+## Using it away from home
+
+Phones must be able to reach the computer running `server.py`:
+on the same Wi-Fi (or a phone hotspot the computer is connected to), or through a
+tunnel/VPN such as Tailscale if the computer stays at home.

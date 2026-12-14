@@ -8,9 +8,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -43,7 +43,7 @@ header h1{font-size:clamp(20px,4vw,28px);line-height:1.05;font-weight:800}
 <header>
   <div class="brand">
     <h1>Free spots</h1>
-    <div class="sub"><span class="dot ok" id="dot"></span><span id="sync">Saved on this phone</span></div>
+    <div class="sub"><span class="dot" id="dot"></span><span id="sync">Connecting…</span></div>
   </div>
   <div class="total"><div class="num" id="total">0</div><small>free spots</small></div>
 </header>
@@ -142,6 +142,17 @@ ol.log .t{color:var(--mut);font-variant-numeric:tabular-nums;min-width:3.2em}
 .empty{color:var(--mut);font-size:14px}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 label.f{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:4px}
+.form{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.form[hidden]{display:none}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}.chk input{width:22px;min-height:22px}
+.err{color:#ff8a8a;font-size:14px;margin:0;min-height:1.2em}
+.primary{background:var(--ok);color:#06251f;border-color:var(--ok);font-weight:700}
+.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg3);color:var(--ink);text-decoration:none}
+ul.users{list-style:none;margin:0;padding:0}
+ul.users li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+ul.users li span{flex:1}ul.users small{color:var(--mut)}
+ol.log .who{color:var(--mut)}
 </style>
 <section class="ctl" id="act">
   <div class="top"><b id="selName">Lane 1</b></div>
@@ -162,8 +173,9 @@ label.f{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:4
   </div>
 
   <div class="card">
-    <h2>Recent updates</h2>
+    <h2>Log</h2>
     <ol class="log" id="log"></ol>
+    <div class="btns"><button id="moreLog">Show more</button><a class="btnlink" href="/api/log.csv" download>Download full log (CSV)</a></div>
   </div>
 
   <div class="card">
@@ -173,8 +185,34 @@ label.f{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:4
       <button id="resetBtn" style="background:var(--ok);color:#06251f;border-color:var(--ok);font-weight:700">Start new day</button>
       <button id="editBtn">Edit lanes</button>
       <button id="copyBtn">Copy status</button>
-      <button id="installBtn" hidden style="background:var(--acc);color:#1a0a12;border-color:var(--acc);font-weight:700">Install as app</button>
     </div>
+  </div>
+
+  <div class="card">
+    <h2>Account</h2>
+    <p class="empty" id="whoami"></p>
+    <div class="btns"><button id="pwBtn">Change password</button><button id="logoutBtn">Sign out</button></div>
+    <form id="pwForm" class="form" hidden>
+      <label class="f">Current password<input id="pwOld" type="password" autocomplete="current-password" required></label>
+      <label class="f">New password<input id="pwNew" type="password" autocomplete="new-password" minlength="6" required></label>
+      <p class="err" id="pwErr"></p>
+      <div class="btns"><button type="submit" class="primary">Save password</button></div>
+    </form>
+  </div>
+
+  <div class="card" id="usersCard" hidden>
+    <h2>Users</h2>
+    <ul class="users" id="users"></ul>
+    <form id="addUser" class="form">
+      <div class="grid2">
+        <label class="f">Username<input id="nuUser" autocomplete="off" required></label>
+        <label class="f">Name (shown in log)<input id="nuName" autocomplete="off"></label>
+        <label class="f">Password<input id="nuPw" type="password" autocomplete="new-password" minlength="6" required></label>
+        <label class="chk"><input id="nuAdmin" type="checkbox"> Admin</label>
+      </div>
+      <p class="err" id="nuErr"></p>
+      <div class="btns"><button type="submit" class="primary">Add user</button></div>
+    </form>
   </div>
 </div>
 </main>
@@ -194,6 +232,17 @@ label.f{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:4
     <div class="btns"><button id="mCancel">Cancel</button><button id="mOk" style="background:var(--ok);color:#06251f;border-color:var(--ok);font-weight:700">Start new day</button></div>
   </div>
 </div>
+<div class="modal" id="login" hidden>
+  <form class="card form" id="loginForm" style="margin:0">
+    <h2 id="loginTitle">Sign in</h2>
+    <p id="loginText" class="empty"></p>
+    <label class="f">Username<input id="lu" autocomplete="username" autocapitalize="none" required></label>
+    <label class="f" id="lnWrap" hidden>Your name (shown in log)<input id="ln" autocomplete="name"></label>
+    <label class="f">Password<input id="lp" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="lerr"></p>
+    <div class="btns"><button type="submit" class="primary" id="lgo">Sign in</button></div>
+  </form>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -205,11 +254,10 @@ const DEFAULT_ZONES=[{"id":"z1","name":"1","points":[[155,314],[578,352],[573,42
 const clone=o=>JSON.parse(JSON.stringify(o));
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 
-let zones=clone(DEFAULT_ZONES), lanes={}, db=null, ready=false, readOnly=false;
-let myName="";
+let zones=clone(DEFAULT_ZONES), lanes={}, logRows=[], me=null, ready=false, readOnly=false;
 let view=ls.get("pc_view")||"map";
 let sel="z1", editing=false, draft=null, editZones=null, drag=null;
-const pending={};
+let inflight=0, queued=null, es=null, logLimit=40;
 
 const list=()=>editing?editZones:zones;
 const zoneById=id=>list().find(z=>z.id===id);
@@ -293,15 +341,19 @@ function renderPanel(){
       r.querySelector(".info").textContent=label(q.name)+" · "+statusText(q.id);
       const s=stateOf(q.id);r.querySelector(".cnt").textContent=s==="full"?"Full":s==="none"?"–":lanes[q.id].free==null?"Open":lanes[q.id].free+" free"});
   }
-  const ev=[];for(const id in lanes){const l=lanes[id];if(l&&Array.isArray(l.log))l.log.forEach(e=>ev.push({...e,z:id}))}
-  ev.sort((a,b)=>b.t-a.t);
   const ol=$("log");ol.textContent="";
-  if(!ev.length){const li=document.createElement("li");li.className="empty";li.textContent="No updates yet.";ol.appendChild(li)}
-  ev.slice(0,25).forEach(e=>{const li=document.createElement("li");
+  if(!logRows.length){const li=document.createElement("li");li.className="empty";li.textContent="No updates yet.";ol.appendChild(li)}
+  logRows.slice(0,logLimit).forEach(e=>{const li=document.createElement("li");
     const t=document.createElement("span");t.className="t";t.textContent=fmtT(e.t);
     const w=document.createElement("span");
-    w.textContent=label(zname(e.z))+": "+(e.reset?"reset":e.full?"full, blocked":e.day?"new day, open":e.free+" free")+(e.by?" · "+e.by:"");
-    li.append(t,w);ol.appendChild(li)});
+    const what=(e.lane?label(zname(e.lane))+": ":"")+e.action+(e.free!=null?" → "+e.free+" free":"");
+    w.textContent=what;
+    const who=document.createElement("span");who.className="who";who.textContent=e.user?" · "+e.user:"";
+    w.appendChild(who);li.append(t,w);ol.appendChild(li)});
+  $("moreLog").hidden=logRows.length<=logLimit&&logRows.length<60;
+  $("whoami").textContent=me?"Signed in as "+me.name+" ("+me.username+")"+(me.admin?", admin":""):"";
+  $("editBtn").hidden=!(me&&me.admin);
+  $("usersCard").hidden=!(me&&me.admin);
 }
 function renderTable(){
   const t=$("tbl");if(t.hidden)return;
@@ -317,42 +369,51 @@ let toastT;function toast(m){const t=$("toast");t.textContent=m;t.classList.add(
 function banner(m){$("banner").hidden=!m;$("banner").textContent=m||""}
 function setSync(s,t){$("dot").className="dot "+(s||"");$("sync").textContent=t}
 
-async function writeLane(id,change){
-  const prev=lanes[id]||{};
-  const now=Date.now();
-  const entry={t:now,by:myName};
-  if(change.reset){entry.reset=true}else if(change.day){entry.day=true}else if(change.full){entry.full=true}else{entry.free=change.free}
-  let log=Array.isArray(prev.log)?prev.log.slice():[];
-  const last=log[log.length-1];
-  if(entry.free!=null&&last&&last.free!=null&&last.by===myName&&now-last.t<90000)log[log.length-1]=entry;else log.push(entry);
-  const next={free:change.reset||change.day?null:change.full?0:change.free,full:!!change.full,open:!!change.day||(!change.reset&&!change.full),at:now,by:myName,log:log.slice(-12)};
-  lanes[id]=next;render();
-  if(!db){ls.set("pc_lanes",JSON.stringify(lanes));render();return}
-  while(pending[id])await pending[id];
-  setSync("","Saving…");
-  const p=db.doc("lanes/"+id).set(next);pending[id]=p.catch(()=>{});
-  try{await p;setSync("ok","Live")}
-  catch(e){
-    const c=e&&e.code;
-    if(c==="invalid_argument"||c==="not_granted"){readOnly=true;banner("You can see the lanes but not change them. Ask the owner for Contributor access.");setSync("bad","View only")}
-    else{try{await new Promise(r=>setTimeout(r,1200+Math.random()*1000));await db.doc("lanes/"+id).set(next);setSync("ok","Live")}catch(e2){setSync("bad","Not saved");toast("Couldn't save, check your connection and try again")}}
-  }finally{pending[id]=null;render()}
+async function api(path,body){
+  const opt={credentials:"same-origin",headers:{}};
+  if(body!==undefined){opt.method="POST";opt.headers["Content-Type"]="application/json";opt.body=JSON.stringify(body)}
+  let r;try{r=await fetch(path,opt)}catch(e){const err=new Error("No connection to the server");err.status=0;throw err}
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok){const err=new Error((j&&j.error)||("Error "+r.status));err.status=r.status;err.data=j||{};throw err}
+  return j;
 }
-
-function setFree(v){
+function applyState(s){
+  if(!s)return;
+  if(s.me)me=s.me;
+  if(s.lanes)lanes=s.lanes;
+  if(Array.isArray(s.layout)&&s.layout.length&&!editing)zones=s.layout;
+  if(Array.isArray(s.log)){const extra=logRows.filter(r=>s.log.length&&r.id<s.log[s.log.length-1].id);logRows=s.log.concat(extra)}
+  render();
+}
+function handleErr(e){
+  if(e.status===401){showLogin(e.data&&e.data.setup);return}
+  if(e.status===0){setSync("bad","Offline");toast("No connection to the server");return}
+  toast(e.message);
+}
+function applyLocal(id,op,delta){
+  const l=lanes[id]||{free:null,full:false,open:false};const n={...l,at:Date.now(),by:me&&me.name};
+  if(op==="full"){n.full=true;n.free=0;n.open=false}
+  else{const base=(!l.full&&l.free!=null)?l.free:0;const v=Math.max(0,base+delta);if(v===0){n.full=true;n.free=0;n.open=false}else{n.full=false;n.free=v;n.open=true}}
+  lanes[id]=n;render();
+}
+async function laneOp(op,delta){
   if(!canEdit())return;
-  if(!Number.isFinite(v)||v<0){toast("Enter a number of free spots");return}
-  v=Math.min(999,Math.floor(v));
-  if(v===0){writeLane(sel,{full:true});toast(label(zname(sel))+" is full and blocked")}
-  else{const was=stateOf(sel)==="full";writeLane(sel,{free:v});if(was)toast(label(zname(sel))+" reopened")}
+  const id=sel,wasFull=stateOf(id)==="full";
+  applyLocal(id,op,delta);
+  if(lanes[id].full&&!wasFull)toast(label(zname(id))+" is full and blocked");
+  else if(wasFull&&!lanes[id].full)toast(label(zname(id))+" reopened");
+  inflight++;
+  try{const s=await api("/api/lane",{lane:id,op,delta});queued=s}
+  catch(e){handleErr(e);try{queued=await api("/api/state")}catch(_){}}
+  finally{inflight--;if(inflight===0&&queued){const q=queued;queued=null;applyState(q)}}
 }
 
 $("steps").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(!b||!canEdit())return;const q=Number(b.dataset.q);const s=stateOf(sel);
   const base=(s==="open"||s==="low")?lanes[sel].free:null;
   if(q<0&&base==null)return;
   try{navigator.vibrate&&navigator.vibrate(20)}catch(_){}
-  setFree(Math.max(0,(base||0)+q))});
-$("fullBtn").onclick=()=>{if(!canEdit())return;writeLane(sel,{full:true});toast(label(zname(sel))+" is full and blocked")};
+  laneOp("add",q)});
+$("fullBtn").onclick=()=>{if(!canEdit())return;laneOp("full")};
 function select(id){sel=id;render()}
 $("zoneList").addEventListener("click",e=>{const b=e.target.closest("[data-sel]");if(b){select(b.dataset.sel);window.scrollTo({top:0,behavior:"smooth"})}});
 $("zoneList").addEventListener("input",e=>{const t=e.target;if(!editing||!t.dataset.name)return;const z=zoneById(t.dataset.name);z.name=t.value.trim()||z.name;sel=z.id;renderMap();t.parentElement.querySelector(".badge").textContent=z.name.slice(0,2)});
@@ -375,11 +436,11 @@ $("cancelEdit").onclick=endEdit;
 $("addZone").onclick=()=>{draft=[];$("editHint").textContent="Tap the map to place the corners of the new lane, then press Finish shape.";$("finishZone").hidden=true;renderMap()};
 $("finishZone").onclick=()=>{if(!draft||draft.length<3)return;let n=1;while(editZones.some(z=>z.name===String(n)))n++;const z={id:"z"+Math.random().toString(36).slice(2,8),name:String(n),points:draft};editZones.push(z);sel=z.id;draft=null;$("finishZone").hidden=true;$("editHint").textContent="Lane added. Drag its dots to adjust.";render()};
 $("delZone").onclick=()=>{if(!editZones||editZones.length<=1)return;editZones=editZones.filter(z=>z.id!==sel);sel=editZones[0].id;render()};
-$("saveEdit").onclick=()=>{const nz=clone(editZones);ls.set("pc_layout",JSON.stringify(nz));zones=nz;endEdit();toast("Layout saved")};
+$("saveEdit").onclick=async()=>{const nz=clone(editZones);try{const s=await api("/api/layout",{zones:nz});zones=nz;endEdit();applyState(s);toast("Layout saved")}catch(e){handleErr(e)}};
 
 $("resetBtn").onclick=()=>{if(!canEdit()){toast("Not available right now");return}$("modal").hidden=false};
 $("mCancel").onclick=()=>{$("modal").hidden=true};
-$("mOk").onclick=async()=>{$("modal").hidden=true;for(const z of zones)await writeLane(z.id,{day:true});toast("New day started, all lanes open")};
+$("mOk").onclick=async()=>{$("modal").hidden=true;try{applyState(await api("/api/newday",{}));toast("New day started, all lanes open")}catch(e){handleErr(e)}};
 
 $("copyBtn").onclick=async()=>{
   let total=0;const lines=zones.map(z=>{const s=stateOf(z.id);if(s==="open"||s==="low")total+=lanes[z.id].free||0;return label(z.name)+": "+(s==="full"?"FULL":s==="none"?"not checked":lanes[z.id].free==null?"open":lanes[z.id].free+" free")});
@@ -389,14 +450,63 @@ $("copyBtn").onclick=async()=>{
 $("vMap").onclick=()=>setView("map");$("vTbl").onclick=()=>setView("table");
 $("tbl").addEventListener("click",e=>{const b=e.target.closest("[data-tsel]");if(b)select(b.dataset.tsel)});
 setView(view);
-try{lanes=JSON.parse(ls.get("pc_lanes")||"{}")||{}}catch(e){lanes={}}
-try{const lz=JSON.parse(ls.get("pc_layout")||"null");if(Array.isArray(lz)&&lz.length)zones=lz}catch(e){}
-ready=true;render();
-let deferred=null;
-addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;$("installBtn").hidden=false});
-$("installBtn").onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$("installBtn").hidden=true};
-addEventListener("appinstalled",()=>{$("installBtn").hidden=true});
-if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+function setLoginMode(setup){
+  $("loginTitle").textContent=setup?"Create the first account":"Sign in";
+  $("loginText").textContent=setup?"No accounts exist yet. This first account is the admin: it can add your colleagues.":"";
+  $("lnWrap").hidden=!setup;$("lgo").textContent=setup?"Create account":"Sign in";
+  $("lp").autocomplete=setup?"new-password":"current-password";
+  $("loginForm").dataset.setup=setup?"1":"";
+}
+function showLogin(setup){
+  if(es){es.close();es=null}
+  ready=false;me=null;setSync("bad","Signed out");setLoginMode(!!setup);$("lerr").textContent="";$("login").hidden=false;render();
+  setTimeout(()=>$("lu").focus(),50);
+}
+$("loginForm").addEventListener("submit",async e=>{
+  e.preventDefault();$("lerr").textContent="";$("lgo").disabled=true;
+  const setup=!!$("loginForm").dataset.setup;
+  try{
+    const s=await api(setup?"/api/setup":"/api/login",{username:$("lu").value.trim(),password:$("lp").value,name:$("ln").value.trim()});
+    $("lp").value="";$("login").hidden=true;start(s);
+  }catch(err){$("lerr").textContent=err.status===0?"No connection to the server":err.message}
+  finally{$("lgo").disabled=false}
+});
+function connect(){
+  if(es)es.close();
+  es=new EventSource("/api/events");
+  es.addEventListener("state",ev=>{setSync("ok","Live");let s;try{s=JSON.parse(ev.data)}catch(_){return}if(inflight>0)queued=s;else applyState(s)});
+  es.addEventListener("signedout",()=>showLogin(false));
+  es.onopen=()=>setSync("ok","Live");
+  es.onerror=()=>{setSync("bad","Reconnecting…");api("/api/me").catch(e=>{if(e.status===401)showLogin(e.data&&e.data.setup)})};
+}
+function start(s){ready=true;applyState(s);connect();loadUsers()}
+$("logoutBtn").onclick=async()=>{try{await api("/api/logout",{})}catch(_){}showLogin(false)};
+$("pwBtn").onclick=()=>{$("pwForm").hidden=!$("pwForm").hidden};
+$("pwForm").addEventListener("submit",async e=>{e.preventDefault();$("pwErr").textContent="";
+  try{await api("/api/password",{old:$("pwOld").value,new:$("pwNew").value});$("pwOld").value=$("pwNew").value="";$("pwForm").hidden=true;toast("Password changed")}
+  catch(err){$("pwErr").textContent=err.message}});
+async function loadUsers(){
+  if(!(me&&me.admin))return;
+  try{const {users}=await api("/api/users");const ul=$("users");ul.textContent="";
+    users.forEach(u=>{const li=document.createElement("li");const s=document.createElement("span");s.textContent=u.name+" ";
+      const sm=document.createElement("small");sm.textContent=u.username+(u.admin?" · admin":"");s.appendChild(sm);li.appendChild(s);
+      if(u.id!==me.id){const b=document.createElement("button");b.textContent="Remove";b.onclick=async()=>{
+        if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again to remove";setTimeout(()=>{b.dataset.sure="";b.textContent="Remove"},3000);return}
+        try{await api("/api/users/delete",{id:u.id});toast(u.name+" removed");loadUsers()}catch(err){handleErr(err)}};li.appendChild(b)}
+      ul.appendChild(li)});
+  }catch(e){handleErr(e)}
+}
+$("addUser").addEventListener("submit",async e=>{e.preventDefault();$("nuErr").textContent="";
+  try{await api("/api/users",{username:$("nuUser").value.trim(),name:$("nuName").value.trim(),password:$("nuPw").value,admin:$("nuAdmin").checked});
+    toast("Added "+($("nuName").value.trim()||$("nuUser").value.trim()));$("nuUser").value=$("nuName").value=$("nuPw").value="";$("nuAdmin").checked=false;loadUsers()}
+  catch(err){$("nuErr").textContent=err.message}});
+$("moreLog").onclick=async()=>{
+  logLimit+=100;
+  if(logRows.length<logLimit){try{const last=logRows[logRows.length-1];const {log}=await api("/api/log?limit=200"+(last?"&before="+last.id:""));logRows=logRows.concat(log)}catch(e){handleErr(e)}}
+  render();
+};
+render();
+api("/api/state").then(s=>start(s)).catch(e=>{if(e.status===401)showLogin(e.data&&e.data.setup);else{setSync("bad","Can't reach the server");banner("Can't reach the server. Is it running?")}});
 }
 </script>
 </body>
