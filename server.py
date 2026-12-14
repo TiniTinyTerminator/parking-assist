@@ -378,7 +378,7 @@ class Handler(BaseHTTPRequestHandler):
                 bump()
                 return self.send_json(200, state_for(u))
             if path == "/api/newday":
-                u = self.need_user()
+                u = self.need_user(admin=True)
                 with db_lock:
                     new_day(u)
                 bump()

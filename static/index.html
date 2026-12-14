@@ -352,7 +352,8 @@ function renderPanel(){
     w.appendChild(who);li.append(t,w);ol.appendChild(li)});
   $("moreLog").hidden=logRows.length<=logLimit&&logRows.length<60;
   $("whoami").textContent=me?"Signed in as "+me.name+" ("+me.username+")"+(me.admin?", admin":""):"";
-  $("editBtn").hidden=!(me&&me.admin);
+  const adm=!!(me&&me.admin);
+  $("editBtn").hidden=!adm;$("resetBtn").hidden=!adm;
   $("usersCard").hidden=!(me&&me.admin);
 }
 function renderTable(){
@@ -438,7 +439,7 @@ $("finishZone").onclick=()=>{if(!draft||draft.length<3)return;let n=1;while(edit
 $("delZone").onclick=()=>{if(!editZones||editZones.length<=1)return;editZones=editZones.filter(z=>z.id!==sel);sel=editZones[0].id;render()};
 $("saveEdit").onclick=async()=>{const nz=clone(editZones);try{const s=await api("/api/layout",{zones:nz});zones=nz;endEdit();applyState(s);toast("Layout saved")}catch(e){handleErr(e)}};
 
-$("resetBtn").onclick=()=>{if(!canEdit()){toast("Not available right now");return}$("modal").hidden=false};
+$("resetBtn").onclick=()=>{if(!canEdit()||!(me&&me.admin)){toast("Only an admin can start a new day");return}$("modal").hidden=false};
 $("mCancel").onclick=()=>{$("modal").hidden=true};
 $("mOk").onclick=async()=>{$("modal").hidden=true;try{applyState(await api("/api/newday",{}));toast("New day started, all lanes open")}catch(e){handleErr(e)}};
 
