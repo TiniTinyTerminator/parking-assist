@@ -47,6 +47,16 @@ Then open `http://<this-computer's-ip>:8080`. Users and the log are kept in the 
 Add a user from the terminal: `docker exec -it parking python server.py adduser sam --name "Sam"`.
 Update to the newest version: `docker compose pull && docker compose up -d`.
 
+### TrueNAS SCALE (Apps → Discover Apps → Custom App)
+
+- **Image:** `ghcr.io/tinitinyterminator/parking-assist`, tag `latest`
+- **Ports:** container port `8080` → a host port, e.g. `8080` (if that is taken, use `9080`).
+  Open `http://<truenas-ip>:<host port>`. The TrueNAS web interface itself uses 80/443, so don't pick those.
+- **Storage:** mount a dataset (or an ixVolume) at `/data`.
+- **User:** leave it on the default (root). The server gives `/data` to the `apps` user (568) and then runs as that user.
+  Use the environment variables `PUID` / `PGID` to pick another owner.
+- Check **Logs** for the app: it should say `Parking lanes is running.`
+
 ## Files
 
 - `server.py`: the server (Python standard library only)

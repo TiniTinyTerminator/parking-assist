@@ -483,6 +483,31 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def drop_privileges():
+    """When started as root with PUID set (Docker), give the data folder to that user and run as it."""
+    if os.name != "posix" or os.getuid() != 0:
+        return
+    try:
+        uid = int(os.environ.get("PUID", "0") or 0)
+        gid = int(os.environ.get("PGID", str(uid)) or 0)
+    except ValueError:
+        sys.exit("PUID and PGID must be numbers")
+    if uid == 0:
+        return
+    folder = os.path.dirname(DB_PATH) or "."
+    os.makedirs(folder, exist_ok=True)
+    base = os.path.basename(DB_PATH)
+    for p in [folder] + [os.path.join(folder, f) for f in os.listdir(folder) if f.startswith(base)]:
+        try:
+            os.chown(p, uid, gid)
+        except OSError as e:
+            print(f"Note: could not change the owner of {p}: {e}", flush=True)
+    os.setgroups([])
+    os.setgid(gid)
+    os.setuid(uid)
+    print(f"Running as user {uid}:{gid}", flush=True)
+
+
 def lan_addresses():
     ips = set()
     try:
@@ -511,7 +536,16 @@ def main():
     au.add_argument("--name", default="")
     au.add_argument("--admin", action="store_true")
     args = ap.parse_args()
-    con = connect()
+    drop_privileges()
+    try:
+        con = connect()
+    except sqlite3.OperationalError as e:
+        sys.exit(
+            f"Can't open the database at {DB_PATH}: {e}\n"
+            "The folder must be writable by the user the server runs as "
+            f"(uid {os.getuid()}). On TrueNAS: give the dataset to the 'apps' user (568), "
+            "or set PUID/PGID to the dataset's owner."
+        )
 
     if args.cmd == "adduser":
         pw = getpass.getpass("Password for %s: " % args.username)
@@ -526,13 +560,13 @@ def main():
 
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.daemon_threads = True
-    print("Parking lanes is running.")
+    print("Parking lanes is running.", flush=True)
     print(f"  On this computer:  http://localhost:{args.port}")
     for ip in lan_addresses():
         print(f"  On your phones:    http://{ip}:{args.port}   (same Wi-Fi)")
     if user_count() == 0:
         print("  First visit: create the first (admin) account in the browser.")
-    print("Press Ctrl+C to stop.")
+    print("Press Ctrl+C to stop.", flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
