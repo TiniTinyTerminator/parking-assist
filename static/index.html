@@ -76,6 +76,7 @@ main{display:contents}
 .zone.sel{stroke:var(--acc);stroke-width:9}
 .zl,.zc{fill:var(--ink);font-family:Archivo,Inter,system-ui,sans-serif;font-weight:800;dominant-baseline:central;pointer-events:none;font-variant-numeric:tabular-nums;paint-order:stroke;stroke:rgba(12,20,17,.85);stroke-linejoin:round}
 .zc{font-family:Inter,system-ui,sans-serif;font-weight:700}
+.zl{fill:rgba(241,238,230,.42);stroke:none;font-weight:700}
 .zbadge{fill:rgba(12,20,17,.72);pointer-events:none}
 .road{fill:none;stroke:#2e3a36;stroke-linecap:round}
 .rl{fill:#6f8a80;font:500 26px Inter,sans-serif}
@@ -316,7 +317,7 @@ function renderMap(){
       const cy=b.y0+b.h*.42;
       const rowAt=y=>{const s=g.hs(y);return s?{x:(s[0]+s[1])/2,w:s[1]-s[0]}:{x:b.x0+b.w/2,w:b.w}};
       const fit=(txt,w)=>Math.max(14,Math.min(fs,w*.86/(Math.max(1,txt.length)*.62)));
-      const r1=rowAt(cy-fs*.75);add("zl",name,r1.x,cy-fs*.75,fit(name,r1.w),"middle");
+      const r1=rowAt(cy-fs*.95);add("zl",name,r1.x,cy-fs*.95,fit(name,r1.w)*.82,"middle");
       if(show){const t=val==="FULL"?"✕":val;const r2=rowAt(cy+fs*.6);add("zc",t,r2.x,cy+fs*.6,fit(t,r2.w)*(t==="✕"?.75:1),"middle")}
       return;
     }
@@ -324,8 +325,9 @@ function renderMap(){
     const c=centre(z,g);
     const s=g.hs(c.y(b.x0+b.w*.9))||[b.x0,b.x0+b.w];
     const need=fs*1.1,pad=fs*.4;
-    let xl=s[0]+pad;for(let k=0;k<40&&thickAt(g,xl+fs*.3,c.y(xl+fs*.3))<need;k++)xl+=8;
-    add("zl",name,xl,c.y(xl),fs,"start",c.ang);
+    const fn=fs*.82;
+    let xl=s[0]+fs*.9;for(let k=0;k<40&&thickAt(g,xl+fn*.3,c.y(xl+fn*.3))<fn*1.9;k++)xl+=8;
+    add("zl",name,xl,c.y(xl),fn,"start",c.ang);
     if(show){const s2=g.hs(c.y(s[1]))||s;let xr=Math.min(s[1],s2[1])-pad;for(let k=0;k<40&&thickAt(g,xr-fs*.5,c.y(xr-fs*.5))<need;k++)xr-=8;add("zc",val,xr,c.y(xr),fs*.88,"end",c.ang)}
   });
   const e=$("edit");e.textContent="";
