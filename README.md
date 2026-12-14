@@ -55,7 +55,8 @@ Update to the newest version: `docker compose pull && docker compose up -d`.
 - **Storage:** mount a dataset (or an ixVolume) at `/data`.
 - **User:** leave it on the default (root). The server gives `/data` to the `apps` user (568) and then runs as that user.
   Use the environment variables `PUID` / `PGID` to pick another owner.
-- Check **Logs** for the app: it should say `Parking lanes is running.`
+- Check **Logs** for the app: it should say `Parking lanes is running`. Every sign-in, lane change and error is logged there.
+  Set the environment variable `LOG_LEVEL=DEBUG` to also see every page request.
 
 ## Files
 

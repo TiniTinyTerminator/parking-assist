@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import io
 import json
+import logging
 import mimetypes
 import os
 import secrets
@@ -45,6 +46,20 @@ DEFAULT_LAYOUT = [
     {"id": "z8", "name": "8", "points": [[468, 910], [538, 916], [505, 1375], [462, 1375], [446, 1205]]},
     {"id": "z9", "name": "9", "points": [[215, 709], [262, 712], [271, 741], [294, 819], [446, 1205], [462, 1375], [440, 1375]]},
 ]
+
+# ---------------------------------------------------------------- logging
+
+log = logging.getLogger("parking")
+
+
+def setup_logging():
+    level = getattr(logging, os.environ.get("LOG_LEVEL", "INFO").upper(), logging.INFO)
+    h = logging.StreamHandler(sys.stdout)
+    h.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S"))
+    root = logging.getLogger()
+    root.handlers[:] = [h]
+    root.setLevel(level)
+
 
 # ---------------------------------------------------------------- database
 
@@ -190,6 +205,8 @@ def lane_op(user, lane, op, delta):
     )
     write_log(lane, action, None if new_full else new_free, user)
     con.commit()
+    name = next((z["name"] for z in get_layout() if z["id"] == lane), lane)
+    log.info("lane %s: %s%s (by %s)", name, action, "" if new_full else f" -> {new_free} free", user["name"])
 
 
 def new_day(user):
@@ -202,6 +219,7 @@ def new_day(user):
         )
     write_log(None, "new day, all lanes open", None, user)
     con.commit()
+    log.info("new day started, all lanes open (by %s)", user["name"])
 
 
 class ApiError(Exception):
@@ -217,8 +235,24 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
-        if "/api/events" not in (args[0] if args else ""):
-            sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+        msg = fmt % args
+        if "/api/events" in msg:
+            return
+        log.debug("%s %s", self.address_string(), msg)
+
+    def log_request(self, code="-", size="-"):
+        try:
+            code = int(code)
+        except (TypeError, ValueError):
+            code = 0
+        line = getattr(self, "requestline", "")
+        if "/api/events" in line:
+            return
+        lvl = logging.WARNING if code >= 500 else logging.INFO if line.split(" ")[0:1] == ["POST"] or code >= 400 else logging.DEBUG
+        log.log(lvl, "%s \"%s\" %s", self.address_string(), line, code)
+
+    def log_error(self, fmt, *args):
+        log.warning("%s %s", self.address_string(), fmt % args)
 
     # helpers
     def send_json(self, status, obj, headers=None):
@@ -308,6 +342,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(e.status, {"error": e.msg, **e.extra})
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except Exception:
+            log.exception("error handling %s %s", self.command, self.path)
+            try:
+                self.send_json(500, {"error": "Server error, see the server log"})
+            except Exception:
+                pass
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -319,6 +359,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ApiError(409, "Setup is already done")
                     self.validate_new_user(body)
                     add_user(body["username"], body.get("name", ""), body["password"], True)
+                log.info("first admin account created: %s", body["username"])
                 return self.login(body)
             if path == "/api/login":
                 return self.login(body)
@@ -328,6 +369,7 @@ class Handler(BaseHTTPRequestHandler):
                     with db_lock:
                         con.execute("DELETE FROM sessions WHERE token=?", (tok,))
                         con.commit()
+                log.info("signed out")
                 return self.send_json(200, {"ok": True}, {"Set-Cookie": self.session_cookie("", 0)})
             if path == "/api/lane":
                 u = self.need_user()
@@ -353,6 +395,7 @@ class Handler(BaseHTTPRequestHandler):
                     con.execute("INSERT INTO settings(key,value) VALUES('layout',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(z),))
                     write_log(None, "lane layout changed", None, u)
                     con.commit()
+                log.info("lane layout changed (by %s)", u["name"])
                 bump()
                 return self.send_json(200, state_for(u))
             if path == "/api/users":
@@ -363,6 +406,7 @@ class Handler(BaseHTTPRequestHandler):
                         add_user(body["username"], body.get("name", ""), body["password"], bool(body.get("admin")))
                     except sqlite3.IntegrityError:
                         raise ApiError(409, "That username is taken")
+                log.info("user added: %s%s", body["username"], " (admin)" if body.get("admin") else "")
                 return self.send_json(200, {"ok": True})
             if path == "/api/users/delete":
                 u = self.need_user(admin=True)
@@ -370,9 +414,11 @@ class Handler(BaseHTTPRequestHandler):
                 if uid == u["id"]:
                     raise ApiError(400, "You can't remove yourself")
                 with db_lock:
+                    gone = con.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()
                     con.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
                     con.execute("DELETE FROM users WHERE id=?", (uid,))
                     con.commit()
+                log.info("user removed: %s (by %s)", gone["username"] if gone else uid, u["name"])
                 return self.send_json(200, {"ok": True})
             if path == "/api/password":
                 u = self.need_user()
@@ -384,12 +430,19 @@ class Handler(BaseHTTPRequestHandler):
                 with db_lock:
                     con.execute("UPDATE users SET pw=? WHERE id=?", (hash_pw(new), u["id"]))
                     con.commit()
+                log.info("password changed: %s", u["username"])
                 return self.send_json(200, {"ok": True})
             raise ApiError(404, "Not found")
         except ApiError as e:
             self.send_json(e.status, {"error": e.msg, **e.extra})
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except Exception:
+            log.exception("error handling %s %s", self.command, self.path)
+            try:
+                self.send_json(500, {"error": "Server error, see the server log"})
+            except Exception:
+                pass
 
     def validate_new_user(self, body):
         un = str(body.get("username", "")).strip()
@@ -405,12 +458,14 @@ class Handler(BaseHTTPRequestHandler):
         with db_lock:
             u = con.execute("SELECT * FROM users WHERE username=?", (un,)).fetchone()
         if not u or not check_pw(pw, u["pw"]):
+            log.warning("failed sign-in for %r from %s", un, self.address_string())
             time.sleep(0.8)
             raise ApiError(401, "Wrong username or password", {"setup": False})
         tok = secrets.token_urlsafe(32)
         with db_lock:
             con.execute("INSERT INTO sessions(token,user_id,created) VALUES(?,?,?)", (tok, u["id"], now_ms()))
             con.commit()
+        log.info("signed in: %s from %s", u["username"], self.address_string())
         self.send_json(200, state_for(u), {"Set-Cookie": self.session_cookie(tok, SESSION_DAYS * 86400)})
 
     def events(self, user):
@@ -422,6 +477,7 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         last = -1
         tok = self.token()
+        log.info("live connection opened: %s from %s", user["username"], self.address_string())
         while True:
             with changed:
                 if version == last:
@@ -442,6 +498,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b": ping\n\n")
                 self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, OSError):
+                log.info("live connection closed: %s", user["username"])
                 return
 
     def log_csv(self, user):
@@ -501,11 +558,11 @@ def drop_privileges():
         try:
             os.chown(p, uid, gid)
         except OSError as e:
-            print(f"Note: could not change the owner of {p}: {e}", flush=True)
+            log.warning("could not change the owner of %s: %s", p, e)
     os.setgroups([])
     os.setgid(gid)
     os.setuid(uid)
-    print(f"Running as user {uid}:{gid}", flush=True)
+    log.info("running as user %s:%s", uid, gid)
 
 
 def lan_addresses():
@@ -536,10 +593,12 @@ def main():
     au.add_argument("--name", default="")
     au.add_argument("--admin", action="store_true")
     args = ap.parse_args()
+    setup_logging()
     drop_privileges()
     try:
         con = connect()
     except sqlite3.OperationalError as e:
+        log.error("can't open the database at %s: %s", DB_PATH, e)
         sys.exit(
             f"Can't open the database at {DB_PATH}: {e}\n"
             "The folder must be writable by the user the server runs as "
@@ -560,17 +619,16 @@ def main():
 
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.daemon_threads = True
-    print("Parking lanes is running.", flush=True)
-    print(f"  On this computer:  http://localhost:{args.port}")
+    log.info("Parking lanes is running on port %s (database: %s)", args.port, DB_PATH)
+    log.info("  on this computer: http://localhost:%s", args.port)
     for ip in lan_addresses():
-        print(f"  On your phones:    http://{ip}:{args.port}   (same Wi-Fi)")
+        log.info("  on your network:  http://%s:%s", ip, args.port)
     if user_count() == 0:
-        print("  First visit: create the first (admin) account in the browser.")
-    print("Press Ctrl+C to stop.", flush=True)
+        log.info("  first visit: create the first (admin) account in the browser")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopped.")
+        log.info("stopped")
 
 
 if __name__ == "__main__":
