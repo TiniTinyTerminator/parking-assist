@@ -25,8 +25,8 @@ Other options:
 
 ```
 python3 server.py --port 9000          # another port
-python3 server.py adduser sam --name "Sam"            # add a user from the terminal
-python3 server.py adduser max --name "Max" --admin
+python3 server.py adduser sam            # add a user from the terminal
+python3 server.py adduser max --admin
 ```
 
 ## Run it with Docker
@@ -44,7 +44,7 @@ docker compose up -d
 ```
 
 Then open `http://<this-computer's-ip>:8080`. Users and the log are kept in the `parking-data` volume.
-Add a user from the terminal: `docker exec -it parking python server.py adduser sam --name "Sam"`.
+Add a user from the terminal: `docker exec -it parking python server.py adduser sam`.
 Update to the newest version: `docker compose pull && docker compose up -d`.
 
 ### TrueNAS SCALE (Apps → Discover Apps → Custom App)

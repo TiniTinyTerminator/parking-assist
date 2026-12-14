@@ -5,7 +5,7 @@ Run:      python3 server.py            (then open the address it prints)
 Options:  python3 server.py --port 8080 --host 0.0.0.0
 Users:    the first visit asks you to create the first (admin) account.
           You can also add one from the command line:
-          python3 server.py adduser USERNAME --name "Full Name" [--admin]
+          python3 server.py adduser USERNAME [--admin]
 
 Needs only Python 3.8+ (standard library). Data is kept in parking.db next to this file.
 """
@@ -88,6 +88,8 @@ def connect():
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         """
     )
+    # the username is the name shown everywhere
+    con.execute("UPDATE users SET name=username WHERE name<>username")
     con.commit()
     return con
 
@@ -136,10 +138,11 @@ def user_count():
     return con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
 
 
-def add_user(username, name, pw, admin):
+def add_user(username, pw, admin):
+    un = username.strip()
     con.execute(
         "INSERT INTO users(username,name,pw,admin,created) VALUES(?,?,?,?,?)",
-        (username.strip(), name.strip() or username.strip(), hash_pw(pw), 1 if admin else 0, now_ms()),
+        (un, un, hash_pw(pw), 1 if admin else 0, now_ms()),
     )
     con.commit()
 
@@ -358,7 +361,7 @@ class Handler(BaseHTTPRequestHandler):
                     if user_count() > 0:
                         raise ApiError(409, "Setup is already done")
                     self.validate_new_user(body)
-                    add_user(body["username"], body.get("name", ""), body["password"], True)
+                    add_user(body["username"], body["password"], True)
                 log.info("first admin account created: %s", body["username"])
                 return self.login(body)
             if path == "/api/login":
@@ -403,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
                 with db_lock:
                     self.validate_new_user(body)
                     try:
-                        add_user(body["username"], body.get("name", ""), body["password"], bool(body.get("admin")))
+                        add_user(body["username"], body["password"], bool(body.get("admin")))
                     except sqlite3.IntegrityError:
                         raise ApiError(409, "That username is taken")
                 log.info("user added: %s%s", body["username"], " (admin)" if body.get("admin") else "")
@@ -450,8 +453,6 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "Username: 2 to 32 characters, no spaces")
         if len(str(body.get("password", ""))) < 6:
             raise ApiError(400, "Password: at least 6 characters")
-        if len(str(body.get("name", ""))) > 40:
-            raise ApiError(400, "Name is too long")
 
     def login(self, body):
         un, pw = str(body.get("username", "")).strip(), str(body.get("password", ""))
@@ -590,7 +591,6 @@ def main():
     ap.add_argument("--port", type=int, default=8080)
     au = sub.add_parser("adduser", help="add a user")
     au.add_argument("username")
-    au.add_argument("--name", default="")
     au.add_argument("--admin", action="store_true")
     args = ap.parse_args()
     setup_logging()
@@ -611,7 +611,7 @@ def main():
         if len(pw) < 6:
             sys.exit("Password: at least 6 characters")
         try:
-            add_user(args.username, args.name, pw, args.admin)
+            add_user(args.username, pw, args.admin)
         except sqlite3.IntegrityError:
             sys.exit("That username is taken")
         print("Added", args.username, "(admin)" if args.admin else "")

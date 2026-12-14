@@ -206,7 +206,6 @@ ol.log .who{color:var(--mut)}
     <form id="addUser" class="form">
       <div class="grid2">
         <label class="f">Username<input id="nuUser" autocomplete="off" required></label>
-        <label class="f">Name (shown in log)<input id="nuName" autocomplete="off"></label>
         <label class="f">Password<input id="nuPw" type="password" autocomplete="new-password" minlength="6" required></label>
         <label class="chk"><input id="nuAdmin" type="checkbox"> Admin</label>
       </div>
@@ -237,7 +236,6 @@ ol.log .who{color:var(--mut)}
     <h2 id="loginTitle">Sign in</h2>
     <p id="loginText" class="empty"></p>
     <label class="f">Username<input id="lu" autocomplete="username" autocapitalize="none" required></label>
-    <label class="f" id="lnWrap" hidden>Your name (shown in log)<input id="ln" autocomplete="name"></label>
     <label class="f">Password<input id="lp" type="password" autocomplete="current-password" required></label>
     <p class="err" id="lerr"></p>
     <div class="btns"><button type="submit" class="primary" id="lgo">Sign in</button></div>
@@ -351,7 +349,7 @@ function renderPanel(){
     const who=document.createElement("span");who.className="who";who.textContent=e.user?" · "+e.user:"";
     w.appendChild(who);li.append(t,w);ol.appendChild(li)});
   $("moreLog").hidden=logRows.length<=logLimit&&logRows.length<60;
-  $("whoami").textContent=me?"Signed in as "+me.name+" ("+me.username+")"+(me.admin?", admin":""):"";
+  $("whoami").textContent=me?"Signed in as "+me.username+(me.admin?" (admin)":""):"";
   const adm=!!(me&&me.admin);
   $("editBtn").hidden=!adm;$("resetBtn").hidden=!adm;
   $("usersCard").hidden=!(me&&me.admin);
@@ -454,7 +452,7 @@ setView(view);
 function setLoginMode(setup){
   $("loginTitle").textContent=setup?"Create the first account":"Sign in";
   $("loginText").textContent=setup?"No accounts exist yet. This first account is the admin: it can add your colleagues.":"";
-  $("lnWrap").hidden=!setup;$("lgo").textContent=setup?"Create account":"Sign in";
+$("lgo").textContent=setup?"Create account":"Sign in";
   $("lp").autocomplete=setup?"new-password":"current-password";
   $("loginForm").dataset.setup=setup?"1":"";
 }
@@ -467,7 +465,7 @@ $("loginForm").addEventListener("submit",async e=>{
   e.preventDefault();$("lerr").textContent="";$("lgo").disabled=true;
   const setup=!!$("loginForm").dataset.setup;
   try{
-    const s=await api(setup?"/api/setup":"/api/login",{username:$("lu").value.trim(),password:$("lp").value,name:$("ln").value.trim()});
+    const s=await api(setup?"/api/setup":"/api/login",{username:$("lu").value.trim(),password:$("lp").value});
     $("lp").value="";$("login").hidden=true;start(s);
   }catch(err){$("lerr").textContent=err.status===0?"No connection to the server":err.message}
   finally{$("lgo").disabled=false}
@@ -489,17 +487,17 @@ $("pwForm").addEventListener("submit",async e=>{e.preventDefault();$("pwErr").te
 async function loadUsers(){
   if(!(me&&me.admin))return;
   try{const {users}=await api("/api/users");const ul=$("users");ul.textContent="";
-    users.forEach(u=>{const li=document.createElement("li");const s=document.createElement("span");s.textContent=u.name+" ";
-      const sm=document.createElement("small");sm.textContent=u.username+(u.admin?" · admin":"");s.appendChild(sm);li.appendChild(s);
+    users.forEach(u=>{const li=document.createElement("li");const s=document.createElement("span");s.textContent=u.username+" ";
+      const sm=document.createElement("small");sm.textContent=u.admin?"admin":"";s.appendChild(sm);li.appendChild(s);
       if(u.id!==me.id){const b=document.createElement("button");b.textContent="Remove";b.onclick=async()=>{
         if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again to remove";setTimeout(()=>{b.dataset.sure="";b.textContent="Remove"},3000);return}
-        try{await api("/api/users/delete",{id:u.id});toast(u.name+" removed");loadUsers()}catch(err){handleErr(err)}};li.appendChild(b)}
+        try{await api("/api/users/delete",{id:u.id});toast(u.username+" removed");loadUsers()}catch(err){handleErr(err)}};li.appendChild(b)}
       ul.appendChild(li)});
   }catch(e){handleErr(e)}
 }
 $("addUser").addEventListener("submit",async e=>{e.preventDefault();$("nuErr").textContent="";
-  try{await api("/api/users",{username:$("nuUser").value.trim(),name:$("nuName").value.trim(),password:$("nuPw").value,admin:$("nuAdmin").checked});
-    toast("Added "+($("nuName").value.trim()||$("nuUser").value.trim()));$("nuUser").value=$("nuName").value=$("nuPw").value="";$("nuAdmin").checked=false;loadUsers()}
+  try{await api("/api/users",{username:$("nuUser").value.trim(),password:$("nuPw").value,admin:$("nuAdmin").checked});
+    toast("Added "+$("nuUser").value.trim());$("nuUser").value=$("nuPw").value="";$("nuAdmin").checked=false;loadUsers()}
   catch(err){$("nuErr").textContent=err.message}});
 $("moreLog").onclick=async()=>{
   logLimit+=100;
