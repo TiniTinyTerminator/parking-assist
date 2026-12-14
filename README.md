@@ -29,6 +29,24 @@ python3 server.py adduser sam --name "Sam"            # add a user from the term
 python3 server.py adduser max --name "Max" --admin
 ```
 
+## Run it with Docker
+
+A ready image is built automatically from this repository:
+
+```
+docker run -d --name parking -p 8080:8080 -v parking-data:/data --restart unless-stopped ghcr.io/tinitinyterminator/parking-assist:latest
+```
+
+or with Docker Compose (uses `docker-compose.yml` from this repo):
+
+```
+docker compose up -d
+```
+
+Then open `http://<this-computer's-ip>:8080`. Users and the log are kept in the `parking-data` volume.
+Add a user from the terminal: `docker exec -it parking python server.py adduser sam --name "Sam"`.
+Update to the newest version: `docker compose pull && docker compose up -d`.
+
 ## Files
 
 - `server.py`: the server (Python standard library only)

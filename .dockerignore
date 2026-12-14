@@ -1,0 +1,5 @@
+.git
+.github
+parking.db*
+__pycache__
+*.md

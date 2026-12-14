@@ -1,0 +1,12 @@
+services:
+  parking:
+    image: ghcr.io/tinitinyterminator/parking-assist:latest
+    # build: .            # use this instead of "image" to build it yourself
+    ports:
+      - "8080:8080"
+    volumes:
+      - parking-data:/data
+    restart: unless-stopped
+
+volumes:
+  parking-data:
