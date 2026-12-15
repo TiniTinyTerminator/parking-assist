@@ -75,8 +75,8 @@ main{display:contents}
 .zone.full{fill:url(#hatch)}
 .zone.sel{stroke:var(--acc);stroke-width:9}
 .zl,.zc{fill:var(--ink);font-family:Archivo,Inter,system-ui,sans-serif;font-weight:800;dominant-baseline:central;pointer-events:none;font-variant-numeric:tabular-nums;paint-order:stroke;stroke:rgba(12,20,17,.85);stroke-linejoin:round}
-.zc{font-family:Inter,system-ui,sans-serif;font-weight:700}
-.zl{fill:rgba(241,238,230,.42);stroke:none;font-weight:700}
+.zc{font-family:Inter,system-ui,sans-serif;font-weight:600;letter-spacing:.02em}
+.zl{fill:rgba(241,238,230,.42);stroke:none;font-family:Inter,system-ui,sans-serif;font-weight:400}
 .zbadge{fill:rgba(12,20,17,.72);pointer-events:none}
 .road{fill:none;stroke:#2e3a36;stroke-linecap:round}
 .rl{fill:#6f8a80;font:500 26px Inter,sans-serif}
@@ -306,7 +306,7 @@ function renderMap(){
   let fs=46;
   list().forEach(z=>{const g=geo(z);if(isTall(z,g))return;fs=Math.min(fs,centre(z,g).band*.6)});
   fs=Math.max(18,fs);
-  const add=(cls,txt,x,y,size,anchor,ang)=>{const t=el("text",{x:x.toFixed(1),y:y.toFixed(1),class:cls,"text-anchor":anchor,"font-size":size.toFixed(1),"stroke-width":(size*.16).toFixed(1)});
+  const add=(cls,txt,x,y,size,anchor,ang)=>{const t=el("text",{x:x.toFixed(1),y:y.toFixed(1),class:cls,"text-anchor":anchor,"font-size":size.toFixed(1),"stroke-width":(size*.07).toFixed(1)});
     if(ang)t.setAttribute("transform",`rotate(${ang.toFixed(2)} ${x.toFixed(1)} ${y.toFixed(1)})`);t.textContent=txt;lg.appendChild(t)};
   list().forEach(z=>{
     const g=geo(z),b=g.b;
