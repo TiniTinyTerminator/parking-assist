@@ -323,12 +323,15 @@ function renderMap(){
     }
     /* wide lane: number at the left end and count at the right end of its centre line, tilted with the lane */
     const c=centre(z,g);
-    const s=g.hs(c.y(b.x0+b.w*.9))||[b.x0,b.x0+b.w];
-    const need=fs*1.1,pad=fs*.4;
-    const fn=fs*.82;
-    let xl=s[0]+fs*.9;for(let k=0;k<40&&thickAt(g,xl+fn*.3,c.y(xl+fn*.3))<fn*1.9;k++)xl+=8;
+    /* where the centre line enters and leaves the lane */
+    const inside=x=>{const y=c.y(x);let n=false;for(let i=0,j=g.p.length-1;i<g.p.length;j=i++){const[xi,yi]=g.p[i],[xj,yj]=g.p[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)n=!n}return n};
+    let L=b.x0;while(L<b.x0+b.w&&!inside(L))L+=1;
+    let R=b.x0+b.w;while(R>L&&!inside(R))R-=1;
+    const need=fs*1.1,fn=fs*.82;
+    const roomAt=x=>Math.min(...[-.1,.3,.7,1.1].map(f=>thickAt(g,x+fn*f,c.y(x+fn*f))));
+    let xl=L+fs*.9;for(let k=0;k<60&&roomAt(xl)<fn*1.9;k++)xl+=6;
     add("zl",name,xl,c.y(xl),fn,"start",c.ang);
-    if(show){const s2=g.hs(c.y(s[1]))||s;let xr=Math.min(s[1],s2[1])-pad;for(let k=0;k<40&&thickAt(g,xr-fs*.5,c.y(xr-fs*.5))<need;k++)xr-=8;add("zc",val,xr,c.y(xr),fs*.88,"end",c.ang)}
+    if(show){let xr=R-fs*.4;for(let k=0;k<40&&thickAt(g,xr-fs*.5,c.y(xr-fs*.5))<need;k++)xr-=8;add("zc",val,xr,c.y(xr),fs*.88,"end",c.ang)}
   });
   const e=$("edit");e.textContent="";
   if(editing){
